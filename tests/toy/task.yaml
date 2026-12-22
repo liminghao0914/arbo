@@ -1,0 +1,11 @@
+name: reach_target
+description: Design the training reward for a point robot that must reach a target and stop on it.
+contract: >-
+  Exactly one module-level `def compute_reward(x, y, next_x, next_y, at_goal, blocked, step)`
+  returning `(reward, terms)`.
+metric:
+  key: success_rate
+  description: fraction of evaluation episodes that end on the target
+  range: 0.0 to 1.0
+  aggregation: mean over the last ten evaluations
+backend: backend.py:ToyBackend

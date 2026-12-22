@@ -1,0 +1,15 @@
+Task id: {{ task_id }}
+{{ task_description }}
+
+Write N candidate rewards this attempt, N in [1, {{ N_max }}]; files beyond the cap are dropped. The host trains all N in parallel and every file costs one sample. This run must reach {{ max_samples }} evaluated samples within at most {{ max_attempts }} attempts; observations.jsonl shows how many of each are used.
+Put them in this attempt's candidate folder, named in your instructions, as reward1.py .. rewardN.py together with this attempt's analysis.md, and commit them in one commit. Only that folder is trained; earlier iteration_* folders are read-only history.
+
+Reward contract: {{ reward_contract }}
+
+shared/input_assets/code_package/env.py is the full composed task and is read-only. Every candidate trains for the same fixed budget.
+
+The loop steers explore/exploit by the best candidate's `{{ acceptance_key }}` — this task's acceptance metric ({{ metric_kind }}; {{ metric_range }}). The task description above states the control objective; read the top-level env.py documentation and the code that computes `{{ acceptance_key }}` for its exact evaluation formula. Design each candidate as a TRAINING reward that teaches the policy to achieve that objective; never replace or imitate the fixed evaluator mechanically. The metric may be negative or unbounded. Raise it (higher is always better), and do not assume a [0,1] range.
+
+Metrics in observations.jsonl: `{{ acceptance_key }}_*` is the acceptance metric ({{ metric_kind }}; {{ metric_range }}). The reported score is the {{ aggregation }} of `{{ acceptance_key }}`; the loop accepts an attempt ONLY if it rises. Judge by TREND, not absolute value — do not assume a [0,1] range. `reward_*` is the reward the policy actually optimized (your designed reward's realized value) — its scale/rise is not by itself task progress. `rew_<term>_*` are your per-term diagnostics revealing dead, saturated, exploding, or dominating components.
+
+Each line of .arbo_history/observations.jsonl is one attempt: `mode`, `decision`, `reward` (its acceptance value, `{{ acceptance_key }}`), and `raw.candidates[]` with one record per candidate (`file`, `score`, `metrics`, `series`, `error`, `train_log`). The lines are large; project the fields you want with python or jq.

@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Sandbox
+        # The agent's shell runs in bubblewrap, which needs unprivileged user namespaces.
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Test
+        # Without the first line a machine that cannot run the sandbox would skip the search tests.
+        run: |
+          python -c "from arbo.agent import check_sandbox; check_sandbox()"
+          pytest -q
+      - name: Installed package
+        # Checks that the wheel carries its data files: the prompts and the default config.
+        run: |
+          python -m venv /tmp/wheel-env
+          /tmp/wheel-env/bin/pip install .
+          cd /tmp
+          /tmp/wheel-env/bin/arbo check "$GITHUB_WORKSPACE/tests/toy" --show-prompt > /dev/null
+          /tmp/wheel-env/bin/python -c "
+          import arbo.prompts as prompts
+          from arbo.config import DEFAULT_CONFIG, resolve_config
+          resolve_config(DEFAULT_CONFIG)
+          prompts.instruction(task_prompt='', search_mode='explore', max_turns=40)
+          "
+      - name: Leak gate
+        # Bracketed patterns so this file never matches itself.
+        run: |
+          set -e
+          if grep -rEnI --exclude-dir=.git -e '/home/[a-z]+/|/User[s]/[A-Za-z]+/|192\.168\.' .; then
+            echo "::error::machine-local path or private IP in the tree"; exit 1
+          fi
+          if grep -rEnI --exclude-dir=.git -e 'sk-[A-Za-z0-9]{20,}' .; then
+            echo "::error::secret-looking API key in the tree"; exit 1
+          fi
+          echo "leak gate clean"

@@ -1,0 +1,25 @@
+# secrets — any variant, any depth
+.env
+.env.*
+!.env.example
+
+# runtime state & outputs
+.arbo/
+results/
+logs/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# editor / OS
+.vscode/
+.DS_Store
+
+# the ShadowHandOver example: written and fetched by its prepare.py
+examples/shadow_hand_over/env.py
+examples/shadow_hand_over/upstream/

@@ -1,0 +1,198 @@
+{
+ "model": "mock",
+ "stream": false,
+ "messages": [
+  {
+   "role": "system",
+   "content": "# Reward design\n\nYour reward is a training signal. The acceptance metric is fixed, it is defined by the task, and it is never yours to edit or reimplement. Your reward rising while the acceptance metric does not is the failure this loop selects against.\n\nThe task file in the staged code package, named in the task prompt, is the complete task. It holds the state your reward may consume, with names, shapes, frames and units, and it holds the code that computes the acceptance metric. Nothing outside the files the task prompt names is yours to edit.\n\n`observations.jsonl` records every candidate and not only the winners, so each one carries its score, its per-term diagnostics, and its traceback if it crashed. A crashed candidate still spent a sample and says nothing about the hypothesis behind it.\n\nTraining is deterministic, and a candidate whose code repeats an earlier one is not retrained but still costs a sample."
+  },
+  {
+   "role": "user",
+   "content": "Improve the training reward for this reinforcement-learning task:\nTask id: reach_target\nDesign the training reward for a point robot that must reach a target and stop on it.\n\nWrite N candidate rewards this attempt, N in [1, 8]; files beyond the cap are dropped. The host trains all N in parallel and every file costs one sample. This run must reach 6 evaluated samples within at most 50 attempts; observations.jsonl shows how many of each are used.\nPut them in this attempt's candidate folder, named in your instructions, as reward1.py .. rewardN.py together with this attempt's analysis.md, and commit them in one commit. Only that folder is trained; earlier iteration_* folders are read-only history.\n\nReward contract: Exactly one module-level `def compute_reward(x, y, next_x, next_y, at_goal, blocked, step)` returning `(reward, terms)`.\n\nshared/input_assets/code_package/env.py is the full composed task and is read-only. Every candidate trains for the same fixed budget.\n\nThe loop steers explore/exploit by the best candidate's `success_rate` — this task's acceptance metric (fraction of evaluation episodes that end on the target; 0.0 to 1.0). The task description above states the control objective; read the top-level env.py documentation and the code that computes `success_rate` for its exact evaluation formula. Design each candidate as a TRAINING reward that teaches the policy to achieve that objective; never replace or imitate the fixed evaluator mechanically. The metric may be negative or unbounded. Raise it (higher is always better), and do not assume a [0,1] range.\n\nMetrics in observations.jsonl: `success_rate_*` is the acceptance metric (fraction of evaluation episodes that end on the target; 0.0 to 1.0). The reported score is the mean over the last ten evaluations of `success_rate`; the loop accepts an attempt ONLY if it rises. Judge by TREND, not absolute value — do not assume a [0,1] range. `reward_*` is the reward the policy actually optimized (your designed reward's realized value) — its scale/rise is not by itself task progress. `rew_<term>_*` are your per-term diagnostics revealing dead, saturated, exploding, or dominating components.\n\nEach line of .arbo_history/observations.jsonl is one attempt: `mode`, `decision`, `reward` (its acceptance value, `success_rate`), and `raw.candidates[]` with one record per candidate (`file`, `score`, `metrics`, `series`, `error`, `train_log`). The lines are large; project the fields you want with python or jq.\n\nThis attempt's candidate folder is `candidates/iteration_001` in the staged code package.\nThe task prompt above is authoritative for this task, and it names the reward contract, the files you write, and the acceptance metric the loop maximizes.\n`.arbo_history/observations.jsonl` in the staged code package is the record of every past attempt and of every candidate inside it, and `analysis.md` holds your own notes from the last one. An absent or empty history means this is the first attempt.\nYou have 40 tool-calling turns, and the attempt scores nothing until candidates are written and committed, so make your first write by turn 13.\nEach attempt you read what you need, write this round's candidates, overwrite `analysis.md` with your evidence and one hypothesis per candidate, and commit them in exactly one commit. Then stop and let the host evaluate.\nThe host sets your mode each attempt and scores the result, and it never runs git, so you run every git command yourself inside the staged `code_package`. Every attempt ends with exactly one commit on a named branch, never on a detached HEAD, where `main` carries the incumbent best line and each explore probe lives on its own `explore/*` branch.\n\nIn exploit mode you refine the current best, keeping the method and tuning it rather than discarding what works, so run `git checkout main` first, and if your last winning probe is still on an `explore/*` branch, fold it in with `git merge --no-ff <branch>` before you commit. In explore mode you propose a structurally different candidate, a different method rather than different constants, so run `git checkout -b explore/<short-name> <bootstrap-sha>` and branch off the bootstrap root rather than `main` or an earlier probe. Either way the host accepts or rejects by score alone, independent of which branch you chose.\nsearch_mode: explore"
+  }
+ ],
+ "max_tokens": 8192,
+ "temperature": 0.7,
+ "tool_choice": "auto",
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "file_operations",
+    "description": "Perform safe file operations: read, write, edit, list, search, metadata, convert",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "operation": {
+       "description": "Operation to perform",
+       "type": "string",
+       "enum": [
+        "read",
+        "write",
+        "edit",
+        "list",
+        "search",
+        "metadata",
+        "convert"
+       ]
+      },
+      "path": {
+       "description": "File or directory path",
+       "type": "string"
+      },
+      "content": {
+       "description": "Content for write operation",
+       "type": "string"
+      },
+      "old_text": {
+       "description": "Exact old text for edit operation",
+       "type": "string"
+      },
+      "new_text": {
+       "description": "Replacement text for edit operation",
+       "type": "string"
+      },
+      "format": {
+       "description": "File format",
+       "type": "string",
+       "enum": [
+        "text",
+        "json",
+        "csv",
+        "xml"
+       ],
+       "default": "text"
+      },
+      "encoding": {
+       "description": "Text encoding",
+       "type": "string",
+       "default": "utf-8"
+      },
+      "pattern": {
+       "description": "Glob pattern for list/search",
+       "type": "string"
+      },
+      "recursive": {
+       "description": "Whether to recurse for list/search",
+       "type": "boolean",
+       "default": false
+      },
+      "target_format": {
+       "description": "Target format for convert operation",
+       "type": "string",
+       "enum": [
+        "text",
+        "json",
+        "csv",
+        "xml"
+       ]
+      }
+     },
+     "required": [
+      "operation",
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "search",
+    "description": "Search the files of the workspace using exact string matching with grep. Returns matching passages with surrounding context. Use this tool when you need to find EXACT information, specific terms, numbers, formulas, or technical content.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "description": "The search query. Can be exact text, keywords, or a regex pattern. For best results, use specific terms from the expected answer.",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500
+      },
+      "context_lines": {
+       "description": "Number of lines of context to show before and after each match",
+       "type": "integer",
+       "default": 5,
+       "minimum": 0,
+       "maximum": 50
+      },
+      "case_sensitive": {
+       "description": "Whether to perform case-sensitive search",
+       "type": "boolean",
+       "default": false
+      },
+      "use_regex": {
+       "description": "Whether to treat query as a regular expression",
+       "type": "boolean",
+       "default": false
+      },
+      "max_results": {
+       "description": "Maximum number of results to return",
+       "type": "integer",
+       "default": 10,
+       "minimum": 1,
+       "maximum": 50
+      },
+      "search_mode": {
+       "description": "Search mode: 'exact' for exact phrase, 'keywords' to search for all keywords, 'any' to match any keyword",
+       "type": "string",
+       "enum": [
+        "exact",
+        "keywords",
+        "any"
+       ],
+       "default": "keywords"
+      },
+      "file_type": {
+       "description": "Filter by file type: 'all', 'python', 'json', 'markdown', 'text'",
+       "type": "string",
+       "enum": [
+        "all",
+        "python",
+        "json",
+        "markdown",
+        "text"
+       ],
+       "default": "all"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "bash",
+    "description": "Execute shell commands safely. Use this to run system commands, list files, check system info, process text with command-line tools, and perform other shell operations.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "command": {
+       "description": "The shell command to execute",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200000
+      },
+      "timeout_s": {
+       "description": "Timeout in seconds (default 600, max 600)",
+       "type": "integer",
+       "default": 600,
+       "minimum": 1,
+       "maximum": 600
+      },
+      "cwd": {
+       "description": "Working directory (absolute path, or relative to the workspace)",
+       "type": "string"
+      }
+     },
+     "required": [
+      "command"
+     ]
+    }
+   }
+  }
+ ]
+}
